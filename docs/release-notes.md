@@ -1,12 +1,5 @@
-First public **beta**: your Spotify playlists on the in-game radio stations.
+Beta 2 fixes the setup app's VISE check, which could report an up-to-date VISE as missing or out of date. Nothing else has changed in how the mod works.
 
-* Playlists on any station, with song and artist on the radio wheel
-* Stations keep playing while you are away
-* Custom station names and square logos
-* Setup app with VISE version check
+To update, replace both files in your plugins folder. Your settings stay.
 
-**Install:** download the zip and follow the [README](../../#readme).
-**Check your download:** see [SECURITY.md](../../blob/main/SECURITY.md) and `SHA256SUMS.txt`.
-
-Built on [GTA-VI-Spotify-Radio](https://github.com/c4k3ss/GTA-VI-Spotify-Radio) by c4k3ss. This project is largely AI-generated.
-Tested by one person on one Windows 11 PC, so expect bugs.
+Built on GTA-VI-Spotify-Radio by c4k3ss. Largely AI-generated.
