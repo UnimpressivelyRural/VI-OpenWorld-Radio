@@ -231,7 +231,7 @@ impl App {
         ui.heading("VISE (mod loader)");
         match &self.vise_installed {
             vise::Installed::Version(v) => ui.label(format!("Installed: {}", vise::show(*v))),
-            vise::Installed::Unnumbered => ui.label("Installed: a version older than 0.9.7 (it does not record its number)."),
+            vise::Installed::Unnumbered => ui.label("Installed, but its version number could not be read. Compare with the latest release below."),
             vise::Installed::Missing => ui.label("vise_core.dll was not found in your plugins folder or the folder above it."),
         };
         match &self.vise_latest {

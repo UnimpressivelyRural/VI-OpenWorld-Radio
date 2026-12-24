@@ -1,7 +1,8 @@
 // New in VI OpenWorld Radio, written by an AI (Claude).
 
-//! Which VISE is installed (the version resource of its vise_core.dll, one folder above the plugins folder) and which
-//! one its authors released last. Only tells the player: nothing is downloaded or installed.
+//! Which VISE is installed and which one its authors released last. The installed number comes from vise_core.dll, one
+//! folder above the plugins folder: the "VISE x.y.z" label it draws in its own menu, or its version resource. Only
+//! tells the player: nothing is downloaded or installed.
 use std::path::Path;
 use std::sync::mpsc::Receiver;
 
@@ -9,33 +10,40 @@ use std::sync::mpsc::Receiver;
 #[derive(Clone, PartialEq, Debug)]
 pub enum Installed {
     Missing,
-    /// vise_core.dll is there but carries no version number: VISE only records one from 0.9.7 on.
+    /// vise_core.dll is there but no version number could be read from it.
     Unnumbered,
     Version([u32; 4]),
 }
-
-pub const FIRST_NUMBERED: [u32; 4] = [0, 9, 7, 0];
 
 /// vise_core.dll: in the folder above the plugins folder, or in the folder itself.
 pub fn core_dll(mod_dir: &Path) -> Option<std::path::PathBuf> {
     mod_dir.parent().into_iter().chain([mod_dir]).map(|d| d.join("vise_core.dll")).find(|f| f.is_file())
 }
 
+/// The highest "VISE 1.2.3" (or "VISE/1.2.3") text inside the file.
+fn label_in(bytes: &[u8]) -> Option<[u32; 4]> {
+    bytes.windows(5).enumerate()
+        .filter(|(_, w)| w.starts_with(b"VISE") && (w[4] == b' ' || w[4] == b'/'))
+        .filter_map(|(i, _)| {
+            let rest = &bytes[i + 5..];
+            let rest = rest.strip_prefix(b"v").unwrap_or(rest);
+            let end = rest.iter().position(|c| !(c.is_ascii_digit() || *c == b'.')).unwrap_or(rest.len()).min(32);
+            let text = std::str::from_utf8(&rest[..end]).ok()?.trim_end_matches('.');
+            if text.split('.').count() < 3 { return None; }
+            parse(text)
+        })
+        .max()
+}
+
 pub fn installed(mod_dir: &Path) -> Installed {
-    match core_dll(mod_dir) {
-        None => Installed::Missing,
-        Some(file) => version_of(&file).map_or(Installed::Unnumbered, Installed::Version),
-    }
+    let Some(file) = core_dll(mod_dir) else { return Installed::Missing };
+    std::fs::read(&file).ok().and_then(|b| label_in(&b)).or_else(|| version_of(&file))
+        .map_or(Installed::Unnumbered, Installed::Version)
 }
 
 /// The newer release, when the installed VISE is known to be behind it.
 pub fn behind(installed: &Installed, latest: [u32; 4]) -> Option<[u32; 4]> {
-    let older = match installed {
-        Installed::Version(v) => latest > *v,
-        Installed::Unnumbered => latest >= FIRST_NUMBERED,
-        Installed::Missing => false,
-    };
-    older.then_some(latest)
+    matches!(installed, Installed::Version(v) if latest > *v).then_some(latest)
 }
 
 pub const HOME: &str = "https://github.com/letilav0/VISE";
@@ -102,16 +110,20 @@ fn ask() -> Result<[u32; 4], String> { Err("checked on Windows only".into()) }
 mod tests {
     use super::*;
     #[test]
-    fn an_unnumbered_vise_is_installed_and_old() {
+    fn the_version_is_read_from_the_dll() {
         let root = std::env::temp_dir().join(format!("vi_radio_vise_{}", std::process::id()));
         let plugins = root.join("plugins");
         std::fs::create_dir_all(&plugins).unwrap();
         assert_eq!(installed(&plugins), Installed::Missing);
-        std::fs::write(root.join("vise_core.dll"), b"no version inside").unwrap();
+        let core = root.join("vise_core.dll");
+        std::fs::write(&core, b"no version inside: VISE Menu, VISE 1.0").unwrap();
         assert_eq!(installed(&plugins), Installed::Unnumbered);
-        assert_eq!(behind(&Installed::Unnumbered, [0, 9, 10, 0]), Some([0, 9, 10, 0]));
-        assert_eq!(behind(&Installed::Missing, [0, 9, 10, 0]), None);
-        assert_eq!(behind(&Installed::Version([0, 9, 10, 0]), [0, 9, 10, 0]), None);
+        std::fs::write(&core, b"\0\x01VISE 0.9.10\0 more VISE core\0").unwrap();
+        assert_eq!(installed(&plugins), Installed::Version([0, 9, 10, 0]));
+        assert_eq!(behind(&installed(&plugins), [0, 9, 10, 0]), None);
+        assert_eq!(behind(&installed(&plugins), [0, 10, 0, 0]), Some([0, 10, 0, 0]));
+        assert_eq!(behind(&Installed::Unnumbered, [0, 10, 0, 0]), None);
+        assert_eq!(behind(&Installed::Missing, [0, 10, 0, 0]), None);
         let _ = std::fs::remove_dir_all(root);
     }
     #[test]
