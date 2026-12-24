@@ -1,6 +1,6 @@
 # VI OpenWorld Radio (beta)
 
-Your own Spotify playlists on the in-game radio stations of GTA VI running on PC.
+Convert in-game radio stations to your unique Spotify playlists. 
 
 **Built on [GTA-VI-Spotify-Radio](https://github.com/c4k3ss/GTA-VI-Spotify-Radio) by c4k3ss.** See [CREDITS.md](CREDITS.md).
 
@@ -24,7 +24,7 @@ You need all of these:
 | What | Notes |
 |---|---|
 | Windows 11 | Windows 10 is untested. |
-| GTA VI already running on your PC, **game build 1.0.2.1** | This project does not include the game or a way to run it, and cannot help you get either. Use a copy you own. |
+| The game already running on your PC, **build 1.0.2.1** | This project does not include the game or a way to run it, and cannot help you get either. Use a copy you own. |
 | [VISE](https://github.com/letilav0/VISE) installed in that game | The mod loader. |
 | Spotify **desktop app**, signed in | The web player does not work. |
 | Spotify **Premium** | Needed for the developer app below and for playback control. |
