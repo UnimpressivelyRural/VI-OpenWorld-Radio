@@ -1,6 +1,6 @@
 [package]
 name = "vi_radio"
-version = "0.1.0-beta.1"
+version = "0.1.0-beta.2"
 edition = "2021"
 description = "VI OpenWorld Radio: Spotify playlists on the in-game radio stations"
 license = "MIT"
