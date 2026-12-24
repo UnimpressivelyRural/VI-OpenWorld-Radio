@@ -1,6 +1,6 @@
 // New in VI OpenWorld Radio, written by an AI (Claude).
 
-//! What the window edits, and how it is read from and written to vi_radio_stations.txt.
+//! What the window edits, and how it is read from and written to ow_radio_stations.txt.
 use crate::config_format::{parse, STATIONS};
 
 pub const N: usize = STATIONS.len();
@@ -59,7 +59,7 @@ pub struct Row {
 
 /// Longest station name the app lets through.
 pub const NAME_MAX_CHARS: usize = 32;
-pub const LOGO_DIR: &str = "vi_radio_logos";
+pub const LOGO_DIR: &str = "ow_radio_logos";
 
 /// Where the app keeps a station's picture (path from the mod folder).
 pub fn logo_path(i: usize) -> String {
@@ -155,7 +155,7 @@ impl Model {
 mod tests {
     use super::*;
     const SAMPLE: &str = include_str!("test_sample.txt");
-    const DEFAULT: &str = include_str!("../../asi/vi_radio_stations.txt");
+    const DEFAULT: &str = include_str!("../../asi/ow_radio_stations.txt");
 
     #[test]
     fn what_is_written_is_what_the_plugin_reads() {
@@ -227,11 +227,32 @@ mod tests {
         let text = m.to_text();
         let (c, bad) = parse(&text);
         assert!(bad.is_empty(), "{bad:?}");
-        assert_eq!(c.custom, vec![(STATIONS[3].1, "Night = Drive".to_string(), "vi_radio_logos/CircoLoco.png".to_string()),
+        assert_eq!(c.custom, vec![(STATIONS[3].1, "Night = Drive".to_string(), "ow_radio_logos/CircoLoco.png".to_string()),
                                   (STATIONS[9].1, "Smooth".to_string(), String::new())]);
         assert_eq!(c.stations.len(), 10);
         let again = Model::load(&text);
         assert_eq!(again.to_text(), text);
+    }
+
+    #[test]
+    fn old_file_names_are_copied_once_and_only_ours() {
+        use crate::config_format::adopt_old_files;
+        let dir = std::env::temp_dir().join(format!("vi_radio_adopt_{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let has = |n: &str| dir.join(n).exists();
+        // only the other mod's files: nothing is touched
+        std::fs::write(dir.join("vi_radio_loudness.txt"), "theirs").unwrap();
+        adopt_old_files(&dir);
+        assert!(!has("ow_radio_loudness.txt"));
+        std::fs::write(dir.join("vi_radio_stations.txt"), "old").unwrap();
+        std::fs::write(dir.join("vi_radio_spotify_token.txt"), "sign-in").unwrap();
+        adopt_old_files(&dir);
+        assert!(has("ow_radio_spotify_token.txt") && has("vi_radio_stations.txt"));
+        // a second start keeps what was changed since
+        std::fs::write(dir.join("ow_radio_stations.txt"), "new").unwrap();
+        adopt_old_files(&dir);
+        assert_eq!(std::fs::read_to_string(dir.join("ow_radio_stations.txt")).unwrap(), "new");
+        let _ = std::fs::remove_dir_all(dir);
     }
 
     #[test]

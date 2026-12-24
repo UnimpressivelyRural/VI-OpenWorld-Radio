@@ -1,7 +1,7 @@
 // From GTA-VI-Spotify-Radio by c4k3ss (MIT): https://github.com/c4k3ss/GTA-VI-Spotify-Radio
 // Used unchanged in VI OpenWorld Radio.
 
-//! The song's album cover as the wheel icon (`album_art = true` in vi_radio.toml; off by default). The media session
+//! The song's album cover as the wheel icon (`album_art = true` in ow_radio.toml; off by default). The media session
 //! gives Spotify's cover as a thumbnail stream; it is decoded, cropped to the middle square, scaled to 256x256 RGBA and
 //! handed to icon.rs, which shows it in place of the Spotify icon. A song with no cover shows the Spotify icon.
 //!

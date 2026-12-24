@@ -40,7 +40,7 @@ mod windows_side {
     use std::io::{Read, Write};
     use std::time::{Duration, Instant};
 
-    const TOKEN: &str = "vi_radio_spotify_token.txt";
+    const TOKEN: &str = "ow_radio_spotify_token.txt";
     const SCOPES: &str = "user-modify-playback-state%20user-read-playback-state%20playlist-read-private";
     const REDIRECT_FORM: &str = "http%3A%2F%2F127.0.0.1%3A8888%2Fcallback";
 

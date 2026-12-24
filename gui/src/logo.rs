@@ -20,7 +20,7 @@ mod tests {
     use super::*;
     #[test]
     fn only_square_pictures_are_taken_and_resized() {
-        let dir = std::env::temp_dir().join(format!("vi_radio_logo_{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("ow_radio_logo_{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let file = |w, h| {
             let f = dir.join(format!("{w}x{h}.png"));

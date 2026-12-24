@@ -1,6 +1,6 @@
 // New in VI OpenWorld Radio, written by an AI (Claude).
 
-//! The format of vi_radio_stations.txt, shared by the plugin and the setup app (gui/).
+//! The format of ow_radio_stations.txt, shared by the plugin and the setup app (gui/).
 
 /// The game's stations by the name hash it gives them (read from a 1.0.2.1 wheel, 2026-12-24).
 pub const STATIONS: [(&str, u32); 22] = [
@@ -89,4 +89,18 @@ pub fn parse(text: &str) -> (Config, Vec<String>) {
 pub fn live_position(pos: u64, away: u64, length: u64) -> Option<u64> {
     let now = pos.saturating_add(away);
     (now.saturating_add(3000) < length).then_some(now)
+}
+
+/// Beta 1 and 2 used file names shared with GTA-VI-Spotify-Radio. Copies this mod's files to their new names, once.
+/// Only when our old settings file is there (the other mod never writes one). Old files are left for that mod.
+pub fn adopt_old_files(dir: &std::path::Path) {
+    const OLD: &str = "vi_radio_stations.txt";
+    const NEW: &str = "ow_radio_stations.txt";
+    if dir.join(NEW).exists() || !dir.join(OLD).exists() { return; }
+    // the settings last: if a copy fails, the next start tries again
+    for suffix in ["_spotify_token.txt", "_spotify_volume.txt", "_spotify_devices.txt", "_loudness.txt"] {
+        let (old, new) = (dir.join(format!("vi_radio{suffix}")), dir.join(format!("ow_radio{suffix}")));
+        if old.exists() && !new.exists() && std::fs::copy(old, new).is_err() { return; }
+    }
+    let _ = std::fs::copy(dir.join(OLD), dir.join(NEW));
 }

@@ -15,7 +15,7 @@ impl Http {
     pub fn new() -> Result<Http, String> {
         use windows::core::{w, PCWSTR};
         use windows::Win32::Networking::WinHttp::*;
-        let session = unsafe { WinHttpOpen(w!("vi_radio"), WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, PCWSTR::null(), PCWSTR::null(), 0) };
+        let session = unsafe { WinHttpOpen(w!("ow_radio"), WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, PCWSTR::null(), PCWSTR::null(), 0) };
         if session.is_null() { return Err("WinHttpOpen failed".into()); }
         unsafe { let _ = WinHttpSetTimeouts(session, 5_000, 5_000, 5_000, 8_000); }
         Ok(Http { session })

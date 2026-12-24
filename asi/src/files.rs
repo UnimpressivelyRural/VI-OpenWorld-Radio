@@ -43,7 +43,7 @@ fn quit() -> bool { crate::QUIT.load(Ordering::SeqCst) }
 pub fn start(known: HashSet<String>) {
     let mut t = lock(&THREAD);
     if quit() || t.is_some() { return; }
-    match std::thread::Builder::new().name("vi_radio files".into()).spawn(move || run(known)) {
+    match std::thread::Builder::new().name("ow_radio files".into()).spawn(move || run(known)) {
         Ok(h) => *t = Some(h),
         Err(e) => log(&format!("files: thread spawn failed: {e}")),
     }

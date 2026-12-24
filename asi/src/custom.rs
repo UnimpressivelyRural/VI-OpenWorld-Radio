@@ -1,7 +1,7 @@
 // New in VI OpenWorld Radio, written by an AI (Claude).
 // Adapts station row and icon code by c4k3ss (setup.rs, icon.rs). MIT, https://github.com/c4k3ss/GTA-VI-Spotify-Radio
 
-//! The player's own names and logos for the game's stations (`name.STATION` / `logo.STATION` in vi_radio_stations.txt).
+//! The player's own names and logos for the game's stations (`name.STATION` / `logo.STATION` in ow_radio_stations.txt).
 //!
 //! The wheel reads each station's row {hash, name's text key, icon key, ..} through one scan of the game's UI table
 //! (setup.rs explains it). That scan is replaced by the same scan which, for a station with a name or logo of the

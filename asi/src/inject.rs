@@ -125,7 +125,7 @@ pub static SPINS_LOST: AtomicU64 = AtomicU64::new(0);
 pub static GATED: AtomicU64 = AtomicU64::new(0);
 
 /// Diagnostics for "louder for half a second, mid-song" (2026-12-12): more than one wave player of our station in one
-/// mixer tick. Each gets the same block, so the copies add up (in step: +6 dB for two at one level); vi_radio.log had
+/// mixer tick. Each gets the same block, so the copies add up (in step: +6 dB for two at one level); ow_radio.log had
 /// 0.05-0.43 s of such ticks every minute or two. Logged per episode (a run of such ticks, see take_overlap): its length,
 /// the players' song headroom (different = the carrier's song changing, the same = another radio of the station) and
 /// the game's own peak in each before our block went in. Counted per tick by the tick's builder (close_tick).
@@ -492,7 +492,7 @@ pub unsafe fn teardown() {
         HITS.load(Ordering::Relaxed), BLOCKS.load(Ordering::Relaxed), UNDERRUNS.load(Ordering::Relaxed), SKIPS.load(Ordering::Relaxed)));
 }
 
-/// vi_radio.toml volume_db (link.rs): the output gain, in dB. Only what the game plays (build) changes; the capture, its
+/// ow_radio.toml volume_db (link.rs): the output gain, in dB. Only what the game plays (build) changes; the capture, its
 /// loudness measurements and the peak gate stay before it.
 pub fn set_volume_db(db: f32) { GAIN.store(10f32.powf(db / 20.0).to_bits(), Ordering::SeqCst); }
 
@@ -516,7 +516,7 @@ pub fn stats() -> String {
 
 // ---- Spotify's own output (runs on the link thread; COM initialized there) ----
 
-fn vol_file() -> std::path::PathBuf { crate::our_dir().join("vi_radio_spotify_volume.txt") }
+fn vol_file() -> std::path::PathBuf { crate::our_dir().join("ow_radio_spotify_volume.txt") }
 
 /// Tests: the process that is "Spotify" (0 = the real one), with silent streams, so the real one is left alone.
 #[cfg(test)]
@@ -796,7 +796,7 @@ impl Drop for SpotifyVolume {
             std::thread::sleep(Duration::from_secs(1));
             self.restore_now();
         }
-        if self.saved.is_some() { log("inject: Spotify volume not put back; closing the game window or the next game start does it (vi_radio_spotify_volume.txt has it)"); }
+        if self.saved.is_some() { log("inject: Spotify volume not put back; closing the game window or the next game start does it (ow_radio_spotify_volume.txt has it)"); }
     }
 }
 
@@ -827,7 +827,7 @@ impl Drop for FileLock {
     }
 }
 
-/// The volume file, vi_radio_spotify_volume.txt next to the DLL: one line, no line end,
+/// The volume file, ow_radio_spotify_volume.txt next to the DLL: one line, no line end,
 /// "<volume>[ muted] pid=<game pid>[ handback]", fields separated by one space.
 /// - It is there only while Spotify is lowered by us: written (the whole file, over any old one) just before Spotify's
 ///   audio sessions are first set to V_LOW, deleted right after they are put back. A file with no game running means
@@ -846,7 +846,7 @@ impl Drop for FileLock {
 /// nothing can be set: Windows keeps the low volume for Spotify's next session, so the file stays until then.
 /// Files without a pid (older builds) are read too.
 ///
-/// The device file, vi_radio_spotify_devices.txt beside it (DEV_FILE): the output devices Spotify is lowered on, one per
+/// The device file, ow_radio_spotify_devices.txt beside it (DEV_FILE): the output devices Spotify is lowered on, one per
 /// line, "<volume>[ muted]<tab><Windows' endpoint id>". Windows keeps an app's volume per device, so one that is gone
 /// when the volume goes back (a headset switched off, the sound moved to the TV) would stay at V_LOW for good. A device is
 /// written down before it is lowered and struck off only once a Spotify session on it was set back (or found raised by
@@ -1336,7 +1336,7 @@ fn plan(seen: &[Seen]) -> Vec<Act> {
 /// A device Spotify was lowered on, and what its volume there was (a line of the device file, see saved_line).
 #[derive(Clone, Debug, PartialEq)]
 struct Owed { dev: String, vol: f32, muted: bool }
-const DEV_FILE: &str = "vi_radio_spotify_devices.txt";
+const DEV_FILE: &str = "ow_radio_spotify_devices.txt";
 fn dev_file() -> std::path::PathBuf { crate::our_dir().join(DEV_FILE) }
 fn parse_devices(t: &str) -> Vec<Owed> {
     t.lines().filter_map(|l| {
@@ -1547,7 +1547,7 @@ pub(crate) fn restore_on_close(held: bool) -> bool {
             if muted { ", muted" } else { "" }, sess.len()));
     } else {
         log(&format!("close: the game window is closing with Spotify lowered, and its volume could not be put back ({}); \
-                      vi_radio_spotify_volume.txt stays for the next game start",
+                      ow_radio_spotify_volume.txt stays for the next game start",
             if sess.is_empty() { "Spotify has no audio session" } else { "a call failed" }));
     }
     pause.is_none()

@@ -8,4 +8,4 @@ about: Something does not work
 **VISE version** (Account tab of the setup app):
 **Windows version:**
 
-**Attach `vi_radio.log`.** Never attach `vi_radio_spotify_token.txt`.
+**Attach `ow_radio.log`.** Never attach `ow_radio_spotify_token.txt`.

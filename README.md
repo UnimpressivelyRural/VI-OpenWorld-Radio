@@ -46,9 +46,10 @@ This is for single-player, offline play.
 1. Go to **Releases** on this page and download `VI-OpenWorld-Radio-<version>.zip`.
 2. Optional but recommended: [check the download](SECURITY.md).
 3. Right-click the zip, choose **Extract All**.
-4. Copy `vi_radio_allstations.asi` and `vi_radio_setup.exe` into the `plugins` folder from Step 1.
+4. Copy `ow_radio.asi` and `ow_radio_setup.exe` into the `plugins` folder from Step 1.
 
-If you used an earlier `vi_radio` file, remove it from `plugins` so that only one is loaded.
+If you used beta 1 or 2, delete `vi_radio_allstations.asi` and `vi_radio_setup.exe` from `plugins`, so that only one
+copy of the mod is loaded. Your settings carry over.
 
 Windows may say it protected your PC, because the app is not code-signed. If you have checked the download and trust
 it, choose **More info > Run anyway**.
@@ -75,7 +76,7 @@ terms also limit how its audio may be used. Read them; this project has not been
 ## Step 4: Set up your stations
 
 1. Open the Spotify desktop app.
-2. Run `vi_radio_setup.exe` from the `plugins` folder.
+2. Run `ow_radio_setup.exe` from the `plugins` folder.
 3. **Account** tab: check that **Mod folder** is your `plugins` folder. Paste your Client ID and press
    **Sign in with Spotify**. Approve in the browser.
 4. **Stations** tab: for each station you want, paste a playlist link. In Spotify: right-click a playlist >
@@ -100,19 +101,19 @@ VISE release and open an issue. A different **game** build will not work: the mo
 
 | Problem | Try |
 |---|---|
-| Stations play the game's songs | Check the `.asi` is in `plugins`, that you pressed Apply, and that `vi_radio.log` appeared there. |
+| Stations play the game's songs | Check the `.asi` is in `plugins`, that you pressed Apply, and that `ow_radio.log` appeared there. |
 | Sign-in fails | The Redirect URI must match exactly. Close anything else using port 8888. |
 | A playlist shows an error | It must be your own or a collaborative playlist. |
 | No sound | Open the Spotify desktop app and play any song once. Allow audio recording if your antivirus asks. |
 | Spotify stays quiet after a crash | Raise Spotify in the Windows volume mixer, or start the game once more. |
 | Crash after adding a name or logo | Press **Reset** on that station, then **Apply**. |
 
-**Reporting a bug:** open an issue with `vi_radio.log`, your VISE version, and what you did. Look through the log first,
-and **never attach `vi_radio_spotify_token.txt`**.
+**Reporting a bug:** open an issue with `ow_radio.log`, your VISE version, and what you did. Look through the log first,
+and **never attach `ow_radio_spotify_token.txt`**.
 
 ## Uninstall
 
-Delete `vi_radio_allstations.asi`, `vi_radio_setup.exe`, the `vi_radio*` files and `vi_radio_logos` from `plugins`.
+Delete `ow_radio.asi`, `ow_radio_setup.exe`, the `ow_radio*` files and `ow_radio_logos` from `plugins`.
 Remove the app's access at <https://www.spotify.com/account/apps/>.
 
 ## Building it yourself
@@ -122,7 +123,7 @@ With [rustup](https://rustup.rs), Python, and `pip install ziglang==0.17.1 cargo
     cd asi && cargo zigbuild --release --target x86_64-pc-windows-gnu
     cd ../gui && cargo zigbuild --release --target x86_64-pc-windows-gnu
 
-The mod is `asi/target/x86_64-pc-windows-gnu/release/vi_radio.dll`; rename it to `vi_radio_allstations.asi`.
+The mod is `asi/target/x86_64-pc-windows-gnu/release/ow_radio.dll`; rename it to `ow_radio.asi`.
 
 ## Legal
 

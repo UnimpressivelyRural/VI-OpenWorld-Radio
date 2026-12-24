@@ -111,7 +111,7 @@ mod tests {
     use super::*;
     #[test]
     fn the_version_is_read_from_the_dll() {
-        let root = std::env::temp_dir().join(format!("vi_radio_vise_{}", std::process::id()));
+        let root = std::env::temp_dir().join(format!("ow_radio_vise_{}", std::process::id()));
         let plugins = root.join("plugins");
         std::fs::create_dir_all(&plugins).unwrap();
         assert_eq!(installed(&plugins), Installed::Missing);

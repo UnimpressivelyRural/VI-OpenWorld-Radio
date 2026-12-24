@@ -5,7 +5,7 @@
 //! Square on a DualSense or DualShock 4). Read straight from the controller, only while the game window is in front:
 //! through XInput (as larp reads it), or, for those two, which are not XInput devices and which vodka reads over HID, from their HID
 //! reports (hidpad.rs). link.rs acts on a press only while the game plays our station. `controller_skip = false` in
-//! vi_radio.toml turns it off. The game sees the buttons too (with the wheel open X and B do nothing there).
+//! ow_radio.toml turns it off. The game sees the buttons too (with the wheel open X and B do nothing there).
 
 use crate::log;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -59,7 +59,7 @@ pub fn start() {
     // an unload has begun (vi_link_stop): nothing new starts (checked under the lock stop() takes)
     if t.is_some() || crate::QUIT.load(Ordering::SeqCst) { return; }
     STOP.store(false, Ordering::SeqCst);
-    match std::thread::Builder::new().name("vi_radio pad".into()).spawn(run) {
+    match std::thread::Builder::new().name("ow_radio pad".into()).spawn(run) {
         Ok(h) => { *t = Some(h); }
         Err(e) => log(&format!("pad: thread spawn failed: {e}")),
     }

@@ -43,14 +43,14 @@ The mod (`.asi`), while the game runs:
 * reads your controller, for skipping songs
 * reads Spotify's settings and local file list, to match loudness
 * connects to `accounts.spotify.com` and `api.spotify.com`
-* writes its settings, log and state files (`vi_radio*`) next to itself
+* writes its settings, log and state files (`ow_radio*`) next to itself
 
 The setup app writes the settings and logo files, opens your browser to sign in (listening briefly on
 `127.0.0.1:8888`), connects to Spotify, and asks `api.github.com` for the newest VISE version number.
 
 Neither program updates itself, collects analytics, or sends anything to the authors.
 
-**Your sign-in** is stored as plain text in `vi_radio_spotify_token.txt`. Never share that file.
+**Your sign-in** is stored as plain text in `ow_radio_spotify_token.txt`. Never share that file.
 
 ## Reporting a problem
 

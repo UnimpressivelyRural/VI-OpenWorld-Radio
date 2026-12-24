@@ -1,6 +1,6 @@
 [package]
-name = "vi_radio_setup"
-version = "0.1.0-beta.1"
+name = "ow_radio_setup"
+version = "0.1.0-beta.3"
 edition = "2021"
 license = "MIT"
 

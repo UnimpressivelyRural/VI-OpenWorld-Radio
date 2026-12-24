@@ -41,11 +41,11 @@ jobs:
           echo "VERSION=$VERSION" >> "$GITHUB_ENV"
           NAME="VI-OpenWorld-Radio-v$VERSION"
           mkdir -p "dist/$NAME"
-          cp asi/target/x86_64-pc-windows-gnu/release/vi_radio.dll "dist/$NAME/vi_radio_allstations.asi"
-          cp gui/target/x86_64-pc-windows-gnu/release/vi_radio_setup.exe "dist/$NAME/"
+          cp asi/target/x86_64-pc-windows-gnu/release/ow_radio.dll "dist/$NAME/ow_radio.asi"
+          cp gui/target/x86_64-pc-windows-gnu/release/ow_radio_setup.exe "dist/$NAME/"
           cp README.md LICENSE CREDITS.md AI_DISCLOSURE.md SECURITY.md THIRD_PARTY_LICENSES.txt "dist/$NAME/"
-          cp "dist/$NAME/vi_radio_allstations.asi" "dist/$NAME/vi_radio_setup.exe" dist/
-          (cd dist && zip -qr "$NAME.zip" "$NAME" && sha256sum "$NAME.zip" vi_radio_allstations.asi vi_radio_setup.exe > SHA256SUMS.txt)
+          cp "dist/$NAME/ow_radio.asi" "dist/$NAME/ow_radio_setup.exe" dist/
+          (cd dist && zip -qr "$NAME.zip" "$NAME" && sha256sum "$NAME.zip" ow_radio.asi ow_radio_setup.exe > SHA256SUMS.txt)
           cat dist/SHA256SUMS.txt
 
       - uses: actions/attest-build-provenance@v2
@@ -58,4 +58,4 @@ jobs:
         run: |
           gh release create "v$VERSION" --draft --prerelease --target "$GITHUB_SHA" \
             --title "VI OpenWorld Radio v$VERSION" --notes-file docs/release-notes.md \
-            dist/*.zip dist/vi_radio_allstations.asi dist/vi_radio_setup.exe dist/SHA256SUMS.txt
+            dist/*.zip dist/ow_radio.asi dist/ow_radio_setup.exe dist/SHA256SUMS.txt

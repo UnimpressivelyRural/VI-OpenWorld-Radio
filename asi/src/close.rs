@@ -221,7 +221,7 @@ pub fn start() {
         if ev.is_null() { log("close: no event; closing the game will leave Spotify's volume to the next start"); return; }
         EVENT.store(ev as usize, Ordering::SeqCst);
     }
-    match std::thread::Builder::new().name("vi_radio close".into()).spawn(run) {
+    match std::thread::Builder::new().name("ow_radio close".into()).spawn(run) {
         Ok(h) => *t = Some(h),
         Err(e) => log(&format!("close: thread spawn failed ({e}); closing the game will leave Spotify's volume to the next start")),
     }

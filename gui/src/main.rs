@@ -1,6 +1,6 @@
 // New in VI OpenWorld Radio, written by an AI (Claude).
 
-//! VI OpenWorld Radio Setup: choose which stations play which Spotify playlist. Writes vi_radio_stations.txt next to the plugin.
+//! VI OpenWorld Radio Setup: choose which stations play which Spotify playlist. Writes ow_radio_stations.txt next to the plugin.
 #![windows_subsystem = "windows"]
 #[path = "../../asi/src/config_format.rs"]
 mod config_format;
@@ -21,8 +21,8 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::mpsc::{Receiver, Sender};
 
-const CONFIG: &str = "vi_radio_stations.txt";
-const TOKEN: &str = "vi_radio_spotify_token.txt";
+const CONFIG: &str = "ow_radio_stations.txt";
+const TOKEN: &str = "ow_radio_spotify_token.txt";
 
 #[derive(PartialEq, Clone, Copy)]
 enum Tab { Stations, Customize, Account }
@@ -58,7 +58,7 @@ fn start_folder() -> PathBuf {
 fn has_plugin(dir: &std::path::Path) -> bool {
     std::fs::read_dir(dir).map(|d| d.flatten().any(|e| {
         let n = e.file_name().to_string_lossy().to_lowercase();
-        n.starts_with("vi_radio") && n.ends_with(".asi")
+        n.starts_with("ow_radio") && n.ends_with(".asi")
     })).unwrap_or(false)
 }
 
@@ -78,6 +78,7 @@ impl App {
     }
 
     fn open(&mut self, dir: PathBuf) {
+        config_format::adopt_old_files(&dir);
         let text = std::fs::read_to_string(dir.join(CONFIG)).unwrap_or_default();
         self.model = Model::load(&text);
         self.saved = self.model.to_text();
@@ -413,7 +414,10 @@ impl eframe::App for App {
         egui::Panel::bottom("apply").frame(bare).show(ui, |ui| self.footer(ui));
         egui::CentralPanel::default().frame(egui::Frame::new().fill(theme::BG).inner_margin(14.0)).show(ui, |ui| {
             if !has_plugin(&self.dir) {
-                ui.colored_label(BAD, "No vi_radio .asi in the mod folder. Set your plugins folder on the Account tab.");
+                ui.colored_label(BAD, "No VI OpenWorld Radio .asi in the mod folder. Set your plugins folder on the Account tab.");
+            }
+            if self.dir.join("vi_radio_allstations.asi").is_file() {
+                ui.colored_label(BAD, "Delete vi_radio_allstations.asi (from beta 1 or 2) from your plugins folder, or it may load instead.");
             }
             egui::ScrollArea::vertical().id_salt(self.tab as u8).auto_shrink(false).show(ui, |ui| match self.tab {
                 Tab::Stations => self.stations(ui),

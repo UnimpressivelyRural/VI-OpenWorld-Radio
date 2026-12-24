@@ -4,7 +4,7 @@
 //! Step 5: the Spotify link in-process (replaces tools/radio_link.py). One thread of ours polls every 0.5 s:
 //! - the game: our station is current (radio object +0xF60 == clone) and the radio is on (+0x1000); after that, for as
 //!   long as the game goes on playing it (the car left running, a cutscene; see OWN_AT_MS); and with
-//!   `world_radios = true` in vi_radio.toml (off by default: it is the player's own Spotify), whenever the game is
+//!   `world_radios = true` in ow_radio.toml (off by default: it is the player's own Spotify), whenever the game is
 //!   running wave players of our station at all (a radio in the world tuned to it; see game_plays_us);
 //! - Spotify desktop through the Windows media session API (GlobalSystemMediaTransportControls, the same API
 //!   tools/spotify_ctl.py uses; no Spotify keys): plays while our station is on, pauses when the player leaves it
@@ -14,11 +14,11 @@
 //!   -80 dB and its captured audio goes through the game. Leaving the station, Spotify keeps playing (lowered) for
 //!   GRACE, so a short gap (the game briefly not playing it, scrolling away and back on the wheel) is bridged and
 //!   coming back is instant; then it is paused and its volume put back. The game state is checked every 50 ms.
-//! - `continuous_playback = true` in vi_radio.toml (issue #20): once the station has played, Spotify never pauses for
+//! - `continuous_playback = true` in ow_radio.toml (issue #20): once the station has played, Spotify never pauses for
 //!   leaving it; it plays on lowered (heard nowhere) like a live station, until the game window is closed. Then
 //!   close.rs pauses it and puts its volume back, unless it is to be handed back playing (below).
 //! - Spotify already playing on the PC when the game world loads: paused once (`pause_on_start`, the default), so it
-//!   only plays through the station. With `pause_on_start = false` in vi_radio.toml it is left alone, and a Spotify
+//!   only plays through the station. With `pause_on_start = false` in ow_radio.toml it is left alone, and a Spotify
 //!   that was playing before the station took it is handed back playing (after HANDBACK_GRACE) when the player leaves.
 //! Unload: tools/inject.py calls vi_link_stop first, which waits until the thread has fully exited; DLL code must not
 //! be running on any thread when FreeLibrary unmaps it.
@@ -51,7 +51,7 @@ pub fn start() {
     let mut t = match THREAD.lock() { Ok(t) => t, Err(_) => return };
     if t.is_some() { return; }
     STOP.store(false, Ordering::SeqCst);
-    match std::thread::Builder::new().name("vi_radio link".into()).spawn(run) {
+    match std::thread::Builder::new().name("ow_radio link".into()).spawn(run) {
         Ok(h) => { *t = Some(h); log("link: thread started"); }
         Err(e) => log(&format!("link: thread spawn failed: {e}")),
     }
@@ -143,8 +143,8 @@ struct Link {
     last_early: u32,
     last_carrier: u32,
     last_sid: u32,
-    pause_on_start: bool,           // vi_radio.toml, default true
-    continuous: bool,               // vi_radio.toml continuous_playback, default false
+    pause_on_start: bool,           // ow_radio.toml, default true
+    continuous: bool,               // ow_radio.toml continuous_playback, default false
     start_check: Option<Instant>,   // pause_on_start: the one look at Spotify at game start is still due (until then)
     was_playing: bool,              // Spotify was already playing when our station took it
     session: bool,                  // Spotify was in Windows' media controls at the last look (only then is it lowered)
@@ -153,7 +153,7 @@ struct Link {
     loud: crate::loud::Loud,        // local files at the loudness of streamed songs
     local: Option<bool>,            // the song is a local file (None: not known yet)
     local_until: Option<Instant>,   // look for a local file's bar until then
-    art: crate::art::Art,           // the album cover as the wheel icon (vi_radio.toml album_art, default off)
+    art: crate::art::Art,           // the album cover as the wheel icon (ow_radio.toml album_art, default off)
     diag: crate::diag::Diag,        // issue #11's diagnostics (logging only)
 }
 
@@ -181,7 +181,7 @@ impl Link {
 fn run() {
     // Core Audio (inject.rs, Spotify's session volume) needs COM on this thread; WinRT works in the same MTA
     unsafe { let _ = windows::Win32::System::Com::CoInitializeEx(None, windows::Win32::System::Com::COINIT_MULTITHREADED); }
-    let toml = std::fs::read_to_string(crate::our_dir().join("vi_radio.toml")).unwrap_or_default();
+    let toml = std::fs::read_to_string(crate::our_dir().join("ow_radio.toml")).unwrap_or_default();
     let lufs = toml_num(&toml, "local_files_lufs").filter(|v| (-30.0..=-5.0).contains(v)).unwrap_or(-14.0);
     let loud = crate::loud::Loud::new(toml_bool(&toml, "normalize_local_files").unwrap_or(true), lufs);
     if let Some(db) = volume_db(&toml) {
@@ -313,7 +313,7 @@ const GAME_PLAYS_WINDOW_MS: u64 = 600;
 static HITS_SEEN: AtomicU64 = AtomicU64::new(0);
 static HITS_AT_MS: AtomicU64 = AtomicU64::new(0); // 0 = never
 static GAME_PLAYS: AtomicBool = AtomicBool::new(false);
-/// vi_radio.toml `world_radios` (default false): the game playing our station anywhere counts too, not only the
+/// ow_radio.toml `world_radios` (default false): the game playing our station anywhere counts too, not only the
 /// player's own radio. Off, a radio elsewhere (a shop, another car) plays silence: Spotify does not run on unheard for
 /// it (a mission's 21 s of such plays, each 38 s or more after the player's car had stopped playing the station, moved a
 /// song on by 36 s, 2026-12-12).
@@ -381,7 +381,7 @@ fn uptime_ms() -> u64 {
 /// The game is running wave players of our station (inject.rs counts one hit for each, every mixer tick), so some
 /// receiver is playing it: the player's car radio, the headphones or a world radio, wherever the player is. The game
 /// creates the station's streams only for a receiver that is tuned to it, powered and within hearing, and the count
-/// stood still while nothing played it (vi_radio.log of a session that tuned away: the same hits 45 s apart). The
+/// stood still while nothing played it (ow_radio.log of a session that tuned away: the same hits 45 s apart). The
 /// radio object's current station (+0xF60) is only the player's own radio: a world radio never sets it. Called from the
 /// link thread only.
 fn game_plays_us() -> bool {
@@ -577,7 +577,7 @@ impl Link {
             } else if s.TryPauseAsync()?.join()? {
                 self.start_check = None;
                 playing = false;
-                log("link: Spotify was playing when the game started: paused (pause_on_start = false in vi_radio.toml keeps it playing)");
+                log("link: Spotify was playing when the game started: paused (pause_on_start = false in ow_radio.toml keeps it playing)");
             }
         }
         // controller skip (pad.rs): only while our station plays (Spotify playing for anything else is not ours to skip)
@@ -958,7 +958,7 @@ pub fn split_features(title: &str) -> (String, Vec<String>) {
     (if t.is_empty() { title.to_string() } else { t }, feats)
 }
 
-/// `key = true` / `key = false` (any spacing and case, `#` comments) in vi_radio.toml; None = not set.
+/// `key = true` / `key = false` (any spacing and case, `#` comments) in ow_radio.toml; None = not set.
 fn toml_bool(toml: &str, key: &str) -> Option<bool> {
     match toml_value(toml, key)?.as_str() { "true" => Some(true), "false" => Some(false), _ => None }
 }
