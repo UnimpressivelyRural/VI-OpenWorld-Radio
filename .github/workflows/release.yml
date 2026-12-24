@@ -1,0 +1,61 @@
+# Run by hand: Actions > Build release > Run workflow. Builds both programs from this source, hashes and attests them,
+# and makes a DRAFT release for the version in asi/Cargo.toml. Nothing is public until you press Publish.
+name: Build release
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  id-token: write
+  attestations: write
+
+# the same settings as the build that was tried in the game
+env:
+  CARGO_PROFILE_RELEASE_STRIP: "true"
+  CARGO_PROFILE_RELEASE_DEBUG: "0"
+
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install build tools
+        run: |
+          pip install ziglang==0.17.1 cargo-zigbuild==0.25.1
+          (cd asi && rustup toolchain install)
+          (cd gui && rustup toolchain install)
+
+      - name: Test
+        run: cd gui && cargo test
+
+      - name: Build
+        run: |
+          (cd asi && cargo zigbuild --release --target x86_64-pc-windows-gnu)
+          (cd gui && cargo zigbuild --release --target x86_64-pc-windows-gnu)
+
+      - name: Package
+        run: |
+          VERSION=$(grep -m1 '^version' asi/Cargo.toml | cut -d'"' -f2)
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+          NAME="VI-OpenWorld-Radio-v$VERSION"
+          mkdir -p "dist/$NAME"
+          cp asi/target/x86_64-pc-windows-gnu/release/vi_radio.dll "dist/$NAME/vi_radio_allstations.asi"
+          cp gui/target/x86_64-pc-windows-gnu/release/vi_radio_setup.exe "dist/$NAME/"
+          cp README.md LICENSE CREDITS.md AI_DISCLOSURE.md SECURITY.md THIRD_PARTY_LICENSES.txt "dist/$NAME/"
+          cp "dist/$NAME/vi_radio_allstations.asi" "dist/$NAME/vi_radio_setup.exe" dist/
+          (cd dist && zip -qr "$NAME.zip" "$NAME" && sha256sum "$NAME.zip" vi_radio_allstations.asi vi_radio_setup.exe > SHA256SUMS.txt)
+          cat dist/SHA256SUMS.txt
+
+      - uses: actions/attest-build-provenance@v2
+        with:
+          subject-checksums: dist/SHA256SUMS.txt
+
+      - name: Draft the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "v$VERSION" --draft --prerelease --target "$GITHUB_SHA" \
+            --title "VI OpenWorld Radio v$VERSION" --notes-file docs/release-notes.md \
+            dist/*.zip dist/vi_radio_allstations.asi dist/vi_radio_setup.exe dist/SHA256SUMS.txt

@@ -1,0 +1,11 @@
+# build output
+target/
+dist/
+# your own settings, sign-in and logs: never publish these
+vi_radio_spotify_token.txt
+vi_radio*.log
+vi_radio_state.json
+vi_radio_spotify_volume.txt
+vi_radio_spotify_devices.txt
+vi_radio_loudness.txt
+vi_radio_logos/

@@ -1,0 +1,64 @@
+# VI OpenWorld Radio settings
+#
+# Lines starting with # are comments and are ignored by the mod.
+# Close the game before editing. Changes take effect the next time it starts.
+# VI OpenWorld Radio Setup rewrites this file when you press Apply: your settings are kept,
+# but comments you added yourself are not.
+
+# ---- Spotify app ----
+# The Client ID of your app from https://developer.spotify.com/dashboard
+# The app's Redirect URI must be http://127.0.0.1:8888/callback
+# The Client Secret is not needed.
+client_id = 0123456789abcdef0123456789abcdef
+
+# ---- Song display ----
+# Longest artist line on the radio wheel, in characters (10 to 200).
+# Artists that do not fit are counted instead, for example: Artist A, Artist B +2
+artist_max_chars = 40
+
+# ---- Playlists ----
+# One line per playlist:   playlist.NAME = link
+# NAME is any short word you choose. The stations below refer to it.
+# To get a link in Spotify: right-click a playlist > Share > Copy link to playlist.
+playlist.electronic = https://open.spotify.com/playlist/AAAAAAAAAAAAAAAAAAAAAA
+playlist.rap = https://open.spotify.com/playlist/BBBBBBBBBBBBBBBBBBBBBB
+playlist.rock = https://open.spotify.com/playlist/CCCCCCCCCCCCCCCCCCCCCC
+playlist.pop = https://open.spotify.com/playlist/DDDDDDDDDDDDDDDDDDDDDD
+
+# ---- Stations ----
+# station.STATION = NAME      that station plays the playlist called NAME
+# station.STATION = default   that station keeps the game's own audio
+# Keep the station names spelled as they are here.
+station.AfroBank FM = default
+station.Back Country Radio = default
+station.The Chamber = default
+station.CircoLoco = electronic
+station.Cocoteo FM = default
+station.Dirty South Classics = rap
+station.Emotion = rock
+station.Flash FM = pop
+station.Gloriana Blues = default
+station.Honey FM = default
+station.Kaleidoscope FM = pop
+station.Leonida Jazz = default
+station.Radio La Ola = rap
+station.Radio On-U = default
+station.Stockyard FM = electronic
+station.Symphony FM = default
+station.The Wipe = default
+station.VCRR = rap
+station.Vice City FM = default
+station.V-Rock = rock
+station.WKTT = default
+station.Worldwide FM = electronic
+
+# ---- Station names and logos ----
+# name.STATION = New name              the name shown on the radio wheel
+# logo.STATION = folder\picture.png    the station's icon: a square picture, path from this folder
+# Works for any station, with or without a playlist. Delete a line to get the game's own back.
+
+# ---- Remembered links (only used by VI OpenWorld Radio Setup) ----
+# The mod ignores this section. When you switch a station off in the app, its link
+# is kept here so the app can fill it in again. To switch one on by hand, give its
+# link a line under Playlists and put that NAME on the station's line. You can
+# delete anything in this section.
