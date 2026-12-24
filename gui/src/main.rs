@@ -42,7 +42,7 @@ struct App {
     playlists: HashMap<String, Result<(String, u64), String>>,
     status: (String, Color32),
     tab: Tab,
-    vise_installed: Option<[u32; 4]>,
+    vise_installed: vise::Installed,
     vise_latest: Option<Result<[u32; 4], String>>,
     vise_asked: Option<Receiver<Result<[u32; 4], String>>>,
     all_stations: bool,                              // Customize lists every station
@@ -70,7 +70,7 @@ impl App {
         let dir = start_folder();
         let mut app = App { folder: dir.display().to_string(), dir: PathBuf::new(), model: Model::load(""), saved: String::new(), ask, answers,
             sign_in: SignIn::No, sign_in_error: String::new(), playlists: HashMap::new(), status: (String::new(), GOOD),
-            tab: Tab::Stations, all_stations: false, vise_installed: None, vise_latest: None, vise_asked: None, pictures: HashMap::new(), previews: HashMap::new() };
+            tab: Tab::Stations, all_stations: false, vise_installed: vise::Installed::Missing, vise_latest: None, vise_asked: None, pictures: HashMap::new(), previews: HashMap::new() };
         app.open(dir);
         app.check_vise(&cc.egui_ctx);
         if app.sign_in == SignIn::No || !has_plugin(&app.dir) { app.tab = Tab::Account; }
@@ -224,14 +224,15 @@ impl App {
 
     /// The newer release, when the installed VISE is behind it.
     fn vise_behind(&self) -> Option<[u32; 4]> {
-        match (self.vise_installed, &self.vise_latest) { (Some(i), Some(Ok(l))) if *l > i => Some(*l), _ => None }
+        match &self.vise_latest { Some(Ok(l)) => vise::behind(&self.vise_installed, *l), _ => None }
     }
 
     fn vise_section(&mut self, ui: &mut egui::Ui) {
         ui.heading("VISE (mod loader)");
-        match self.vise_installed {
-            Some(v) => ui.label(format!("Installed: {}", vise::show(v))),
-            None => ui.label("Installed: not found. It is looked for in the folder above your plugins folder."),
+        match &self.vise_installed {
+            vise::Installed::Version(v) => ui.label(format!("Installed: {}", vise::show(*v))),
+            vise::Installed::Unnumbered => ui.label("Installed: a version older than 0.9.7 (it does not record its number)."),
+            vise::Installed::Missing => ui.label("vise_core.dll was not found in your plugins folder or the folder above it."),
         };
         match &self.vise_latest {
             None => { ui.label("Latest release: checking..."); }
@@ -240,7 +241,7 @@ impl App {
         }
         if self.vise_behind().is_some() {
             ui.colored_label(theme::GOLD, "A newer VISE is available. Close the game before updating it.");
-        } else if matches!((self.vise_installed, &self.vise_latest), (Some(_), Some(Ok(_)))) {
+        } else if matches!((&self.vise_installed, &self.vise_latest), (vise::Installed::Version(_), Some(Ok(_)))) {
             ui.colored_label(GOOD, "Your VISE is up to date.");
         }
         ui.horizontal(|ui| {

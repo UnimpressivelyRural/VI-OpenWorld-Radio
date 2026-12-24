@@ -5,6 +5,39 @@
 use std::path::Path;
 use std::sync::mpsc::Receiver;
 
+/// What is next to the plugins folder.
+#[derive(Clone, PartialEq, Debug)]
+pub enum Installed {
+    Missing,
+    /// vise_core.dll is there but carries no version number: VISE only records one from 0.9.7 on.
+    Unnumbered,
+    Version([u32; 4]),
+}
+
+pub const FIRST_NUMBERED: [u32; 4] = [0, 9, 7, 0];
+
+/// vise_core.dll: in the folder above the plugins folder, or in the folder itself.
+pub fn core_dll(mod_dir: &Path) -> Option<std::path::PathBuf> {
+    mod_dir.parent().into_iter().chain([mod_dir]).map(|d| d.join("vise_core.dll")).find(|f| f.is_file())
+}
+
+pub fn installed(mod_dir: &Path) -> Installed {
+    match core_dll(mod_dir) {
+        None => Installed::Missing,
+        Some(file) => version_of(&file).map_or(Installed::Unnumbered, Installed::Version),
+    }
+}
+
+/// The newer release, when the installed VISE is known to be behind it.
+pub fn behind(installed: &Installed, latest: [u32; 4]) -> Option<[u32; 4]> {
+    let older = match installed {
+        Installed::Version(v) => latest > *v,
+        Installed::Unnumbered => latest >= FIRST_NUMBERED,
+        Installed::Missing => false,
+    };
+    older.then_some(latest)
+}
+
 pub const HOME: &str = "https://github.com/letilav0/VISE";
 pub const DOWNLOAD: &str = "https://github.com/letilav0/VISE/releases/latest";
 
@@ -25,12 +58,11 @@ pub fn show(v: [u32; 4]) -> String {
     if v[3] == 0 { s } else { format!("{s}.{}", v[3]) }
 }
 
-/// The version of VISE next to the plugins folder `mod_dir`.
+/// The version number a DLL records about itself.
 #[cfg(windows)]
-pub fn installed(mod_dir: &Path) -> Option<[u32; 4]> {
+fn version_of(file: &Path) -> Option<[u32; 4]> {
     use std::os::windows::ffi::OsStrExt;
     use windows_sys::Win32::Storage::FileSystem::{GetFileVersionInfoSizeW, GetFileVersionInfoW, VerQueryValueW, VS_FIXEDFILEINFO};
-    let file = [mod_dir.parent()?, mod_dir].iter().map(|d| d.join("vise_core.dll")).find(|f| f.is_file())?;
     let path: Vec<u16> = file.as_os_str().encode_wide().chain(Some(0)).collect();
     let root: [u16; 2] = [b'\\' as u16, 0];
     unsafe {
@@ -46,7 +78,7 @@ pub fn installed(mod_dir: &Path) -> Option<[u32; 4]> {
     }
 }
 #[cfg(not(windows))]
-pub fn installed(_: &Path) -> Option<[u32; 4]> { None }
+fn version_of(_: &Path) -> Option<[u32; 4]> { None }
 
 /// Asks GitHub once, on its own thread.
 pub fn latest(wake: impl Fn() + Send + 'static) -> Receiver<Result<[u32; 4], String>> {
@@ -69,6 +101,19 @@ fn ask() -> Result<[u32; 4], String> { Err("checked on Windows only".into()) }
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn an_unnumbered_vise_is_installed_and_old() {
+        let root = std::env::temp_dir().join(format!("vi_radio_vise_{}", std::process::id()));
+        let plugins = root.join("plugins");
+        std::fs::create_dir_all(&plugins).unwrap();
+        assert_eq!(installed(&plugins), Installed::Missing);
+        std::fs::write(root.join("vise_core.dll"), b"no version inside").unwrap();
+        assert_eq!(installed(&plugins), Installed::Unnumbered);
+        assert_eq!(behind(&Installed::Unnumbered, [0, 9, 10, 0]), Some([0, 9, 10, 0]));
+        assert_eq!(behind(&Installed::Missing, [0, 9, 10, 0]), None);
+        assert_eq!(behind(&Installed::Version([0, 9, 10, 0]), [0, 9, 10, 0]), None);
+        let _ = std::fs::remove_dir_all(root);
+    }
     #[test]
     fn versions_compare_by_number() {
         assert!(parse("v0.9.10") > parse("0.9.9.0"));
