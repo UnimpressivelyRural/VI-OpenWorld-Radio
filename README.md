@@ -8,6 +8,8 @@ Convert in-game radio stations to your unique Spotify playlists.
 
 ![The Customize tab of the setup app](docs/customize.png)
 
+**Download:** https://github.com/YOUR-USERNAME/VI-OpenWorld-Radio/releases
+
 ## Features
 
 * Put a playlist on any station. Other stations keep the game's own audio.
