@@ -1,5 +1,5 @@
 // From GTA-VI-Spotify-Radio by c4k3ss (MIT): https://github.com/c4k3ss/GTA-VI-Spotify-Radio
-// Used unchanged in VI OpenWorld Radio.
+// Modified for VI OpenWorld Radio by an AI (Claude).
 
 //! Code patching helpers: a trampoline page within +-2 GB of the game image (rel32 reach) and a guarded 5-byte call
 //! rewrite with the original bytes verified first.
@@ -8,20 +8,33 @@ use windows_sys::Win32::System::Memory::{VirtualAlloc, VirtualProtect, VirtualQu
 use windows_sys::Win32::System::Diagnostics::Debug::FlushInstructionCache;
 use windows_sys::Win32::System::Threading::GetCurrentProcess;
 
-/// One RWX page allocated in the first free region after the image (same trick as tools/silence.py).
+/// How far below the image a page may be: with the image itself (under 256 MB) still within rel32 reach.
+const BELOW: usize = 0x6000_0000;
+
+/// One RWX page within rel32 reach of the image: the first free region after it (same trick as tools/silence.py), else
+/// the nearest free 64 KB slot before it. Windows can load the game at the very top of the address space, with nothing
+/// free after it (seen 2026-12: image at 0x7ffff4f80000, ending at 0x7ffffffed000): no song names or logos then.
 pub fn near_page(image: usize) -> Option<usize> {
     unsafe {
+        let alloc = |at: usize| VirtualAlloc(at as *const _, 0x1000, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE) as usize;
         let mut a = image;
         let mut mbi: MEMORY_BASIC_INFORMATION = std::mem::zeroed();
         while a < image + 0x7000_0000 {
-            if VirtualQuery(a as *const _, &mut mbi, std::mem::size_of::<MEMORY_BASIC_INFORMATION>()) == 0 { return None; }
+            if VirtualQuery(a as *const _, &mut mbi, std::mem::size_of::<MEMORY_BASIC_INFORMATION>()) == 0 { break; }
             let b = mbi.BaseAddress as usize;
             if mbi.State == MEM_FREE && mbi.RegionSize >= 0x20000 {
-                let want = (b + 0xffff) & !0xffff;
-                let p = VirtualAlloc(want as *const _, 0x1000, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE);
-                if !p.is_null() { return Some(p as usize); }
+                let p = alloc((b + 0xffff) & !0xffff);
+                if p != 0 { return Some(p); }
             }
             a = b + mbi.RegionSize;
+        }
+        // nothing after it: walk down, one allocation granule at a time (a taken one just fails)
+        let lowest = image.saturating_sub(BELOW).max(0x10000);
+        let mut want = (image & !0xffff).saturating_sub(0x10000);
+        while want >= lowest {
+            let p = alloc(want);
+            if p != 0 { return Some(p); }
+            want -= 0x10000;
         }
         None
     }
@@ -308,6 +321,14 @@ mod tests {
     fn call(site: usize, x: u32) -> u32 { let f: F = unsafe { std::mem::transmute(site) }; f(x) }
     fn game_fn(at: usize) { put(at, &PRO); put(at + 6, &BODY); }
     fn addr(f: F) -> usize { f as *const () as usize }
+
+    /// An image at the top of the address space has no room after it: the page comes from below, within reach.
+    #[test]
+    fn near_page_looks_below_a_game_loaded_at_the_top() {
+        let image = 0x7fff_fffe_0000usize;
+        let p = near_page(image).expect("a page below");
+        assert!(p < image && image - p <= BELOW, "{p:#x}");
+    }
 
     /// All cases in one test: they share ORIG / ORIG2 (one layer each at a time).
     #[test]

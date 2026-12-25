@@ -46,7 +46,8 @@ The mod (`.asi`), while the game runs:
 * writes its settings, log and state files (`ow_radio*`) next to itself
 
 The setup app writes the settings and logo files, opens your browser to sign in (listening briefly on
-`127.0.0.1:8888`), connects to Spotify, and asks `api.github.com` for the newest VISE version number.
+`127.0.0.1:8888`), connects to Spotify, writes a short log (`ow_radio_setup.log`), downloads your playlists' cover pictures from Spotify's picture servers
+(`*.scdn.co`, `*.spotifycdn.com`), and asks `api.github.com` for the newest VISE version number.
 
 Neither program updates itself, collects analytics, or sends anything to the authors.
 

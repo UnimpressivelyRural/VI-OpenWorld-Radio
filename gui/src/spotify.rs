@@ -5,8 +5,68 @@
 use std::path::PathBuf;
 use std::sync::mpsc::{Receiver, Sender};
 
-pub enum Ask { SignIn { dir: PathBuf, client_id: String }, Check { dir: PathBuf, client_id: String, ids: Vec<String> } }
-pub enum Answer { SignedIn(Result<(), String>), Playlist(String, Result<(String, u64), String>) }
+pub enum Ask { SignIn { dir: PathBuf, client_id: String }, Check { dir: PathBuf, client_id: String, ids: Vec<String> }, List { dir: PathBuf, client_id: String } }
+pub enum Answer { SignedIn(Result<(), String>), Playlist(String, Result<(String, u64), String>), Mine(Result<Vec<Mine>, String>) }
+
+/// One of the player's own playlists, as the side column lists it. `cover`: the picture's web address, empty = none.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Mine { pub id: String, pub name: String, pub songs: u64, pub cover: String }
+
+/// The playlists on one page of `/v1/me/playlists` that Spotify lets the player's app play from: their own and the
+/// collaborative ones. `me` is the player's user id.
+#[cfg_attr(not(windows), allow(dead_code))]
+pub fn usable(page: &serde_json::Value, me: &str) -> Vec<Mine> {
+    page["items"].as_array().into_iter().flatten().filter_map(|p| {
+        if p["owner"]["id"].as_str() != Some(me) && p["collaborative"].as_bool() != Some(true) { return None; }
+        // the song count is under "items"; older answers call it "tracks"
+        let songs = p["items"]["total"].as_u64().or_else(|| p["tracks"]["total"].as_u64()).unwrap_or(0);
+        let id = p["id"].as_str().filter(|id| id.len() == 22 && id.bytes().all(|b| b.is_ascii_alphanumeric()))?;
+        let name = p["name"].as_str().filter(|n| !n.trim().is_empty()).unwrap_or("(no name)");
+        // largest first; an uploaded cover can be the only one
+        let cover = p["images"].as_array().and_then(|a| a.last()).and_then(|i| i["url"].as_str()).unwrap_or_default();
+        Some(Mine { id: id.to_string(), name: name.to_string(), songs, cover: cover.to_string() })
+    }).collect()
+}
+
+/// Cover pictures come from Spotify's picture servers only: (host, path) of an address there, else None.
+#[cfg_attr(not(windows), allow(dead_code))]
+pub fn cover_address(url: &str) -> Option<(&str, &str)> {
+    let rest = url.strip_prefix("https://")?;
+    let (host, path) = rest.split_at(rest.find('/')?);
+    let plain = host.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'.' || b == b'-');
+    (plain && (host.ends_with(".scdn.co") || host.ends_with(".spotifycdn.com"))).then_some((host, path))
+}
+
+/// Side of a cover as kept in memory, in pixels.
+#[cfg_attr(not(windows), allow(dead_code))]
+const COVER_SIDE: u32 = 80;
+
+/// Fetch and shrink the covers, (playlist id, address), on a thread of their own, so that sign-in and link checks
+/// don't wait behind them. No sign-in is sent with these requests. One that fails is left out.
+pub fn covers(wanted: Vec<(String, String)>, tell: Sender<(String, image::RgbaImage)>, wake: impl Fn() + Send + 'static) {
+    #[cfg(windows)]
+    std::thread::spawn(move || {
+        let Ok(http) = crate::http::Http::new() else { return };
+        for (n, (id, url)) in wanted.into_iter().enumerate() {
+            let Some((host, path)) = cover_address(&url) else { crate::diag::note(&format!("cover {n}: not a Spotify picture address")); continue };
+            crate::diag::note(&format!("cover {n}: asking {host}"));
+            // a real header line: an empty list hands Windows a pointer to nothing
+            let body = match http.send(host, "GET", path, "Accept: image/*\r\n", &[]) {
+                Ok((200, body)) => body,
+                Ok((status, _)) => { crate::diag::note(&format!("cover {n}: HTTP {status}")); continue }
+                Err(e) => { crate::diag::note(&format!("cover {n}: {e}")); continue }
+            };
+            crate::diag::note(&format!("cover {n}: reading {} bytes", body.len()));
+            let Ok(picture) = image::load_from_memory(&body) else { crate::diag::note(&format!("cover {n}: not a picture")); continue };
+            let small = picture.thumbnail(COVER_SIDE, COVER_SIDE).to_rgba8();
+            if tell.send((id, small)).is_err() { return; }
+            wake();
+        }
+        crate::diag::note("covers done");
+    });
+    #[cfg(not(windows))]
+    let _ = (wanted, tell, wake);
+}
 
 pub fn start(wake: impl Fn() + Send + 'static) -> (Sender<Ask>, Receiver<Answer>) {
     let (ask, asked) = std::sync::mpsc::channel();
@@ -79,6 +139,11 @@ mod windows_side {
                     let _ = tell.send(Answer::SignedIn(r));
                     wake();
                 }
+                Ask::List { dir, client_id } => {
+                    let r = self.ensure(&dir, &client_id).and_then(|()| self.mine());
+                    let _ = tell.send(Answer::Mine(r));
+                    wake();
+                }
                 Ask::Check { dir, client_id, ids } => {
                     if let Err(e) = self.ensure(&dir, &client_id) {
                         let _ = tell.send(Answer::SignedIn(Err(e)));
@@ -146,17 +211,57 @@ mod windows_side {
             self.token(dir, client_id, &format!("grant_type=authorization_code&code={code}&redirect_uri={REDIRECT_FORM}&client_id={client_id}&code_verifier={verifier}"))
         }
 
+        fn get(&self, path: &str) -> Result<serde_json::Value, String> {
+            let headers = format!("Authorization: Bearer {}\r\n", self.access);
+            let (status, body) = Http::new()?.send("api.spotify.com", "GET", path, &headers, &[])?;
+            if status != 200 { return Err(format!("Spotify will not let the app read it (HTTP {status})")); }
+            serde_json::from_slice(&body).map_err(|e| e.to_string())
+        }
+
+        /// Every playlist of the player's that the mod can play, 50 to a request (at most 1,000 looked at).
+        fn mine(&mut self) -> Result<Vec<Mine>, String> {
+            let me = self.get("/v1/me")?["id"].as_str().ok_or("no user id in the answer")?.to_string();
+            let mut all = Vec::new();
+            for page in 0..20 {
+                let v = self.get(&format!("/v1/me/playlists?limit=50&offset={}", page * 50))?;
+                all.extend(usable(&v, &me));
+                if v["next"].as_str().is_none() { break; }
+            }
+            Ok(all)
+        }
+
         fn playlist(&mut self, id: &str) -> Result<(String, u64), String> {
-            let get = |path: String| -> Result<serde_json::Value, String> {
-                let headers = format!("Authorization: Bearer {}\r\n", self.access);
-                let (status, body) = Http::new()?.send("api.spotify.com", "GET", &path, &headers, &[])?;
-                if status != 200 { return Err(format!("Spotify will not let the app read it (HTTP {status})")); }
-                serde_json::from_slice(&body).map_err(|e| e.to_string())
-            };
-            let total = get(format!("/v1/playlists/{id}/items?limit=1&fields=total"))?["total"].as_u64().unwrap_or(0);
+            let total = self.get(&format!("/v1/playlists/{id}/items?limit=1&fields=total"))?["total"].as_u64().unwrap_or(0);
             if total == 0 { return Err("the playlist is empty".into()); }
-            let name = get(format!("/v1/playlists/{id}?fields=name")).ok().and_then(|v| v["name"].as_str().map(str::to_string)).unwrap_or_else(|| "playlist".into());
+            let name = self.get(&format!("/v1/playlists/{id}?fields=name")).ok().and_then(|v| v["name"].as_str().map(str::to_string)).unwrap_or_else(|| "playlist".into());
             Ok((name, total))
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn covers_come_from_spotifys_picture_servers_only() {
+        assert_eq!(cover_address("https://i.scdn.co/image/abc"), Some(("i.scdn.co", "/image/abc")));
+        assert!(cover_address("https://image-cdn-ak.spotifycdn.com/image/x").is_some());
+        for bad in ["http://i.scdn.co/a", "https://evil.com/a", "https://evilscdn.co/a", "https://x@i.scdn.co/a", "https://i.scdn.co:81/a", ""] {
+            assert_eq!(cover_address(bad), None, "{bad}");
+        }
+    }
+    #[test]
+    fn only_own_and_collaborative_playlists_are_listed() {
+        let id = |c: &str| c.repeat(22);
+        let page = serde_json::json!({ "items": [
+            { "id": id("a"), "name": "Mine", "owner": { "id": "me" }, "items": { "total": 4000 },
+              "images": [{ "url": "https://i.scdn.co/big" }, { "url": "https://i.scdn.co/small" }] },
+            { "id": id("b"), "name": "Followed", "owner": { "id": "someone" } },
+            { "id": id("c"), "name": "Shared", "owner": { "id": "someone" }, "collaborative": true, "tracks": { "total": 7 } },
+            null,
+        ] });
+        let got = usable(&page, "me");
+        assert_eq!(got, vec![Mine { id: id("a"), name: "Mine".into(), songs: 4000, cover: "https://i.scdn.co/small".into() },
+            Mine { id: id("c"), name: "Shared".into(), songs: 7, cover: String::new() }]);
     }
 }

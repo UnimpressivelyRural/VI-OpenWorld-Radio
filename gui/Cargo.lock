@@ -2084,7 +2084,7 @@ dependencies = [
 
 [[package]]
 name = "ow_radio_setup"
-version = "0.1.0-beta.3"
+version = "0.1.0-beta.4"
 dependencies = [
  "eframe",
  "egui-winit",

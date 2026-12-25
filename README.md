@@ -75,12 +75,14 @@ terms also limit how its audio may be used. Read them; this project has not been
 
 ## Step 4: Set up your stations
 
-1. Open the Spotify desktop app.
+1. Open the Spotify desktop app. Go to **Settings > Playback**, turn **Normalize volume** on and set the volume
+   level to **Normal**. **This is required for even volume:** without it, some songs play much louder than others.
 2. Run `ow_radio_setup.exe` from the `plugins` folder.
 3. **Account** tab: check that **Mod folder** is your `plugins` folder. Paste your Client ID and press
    **Sign in with Spotify**. Approve in the browser.
-4. **Stations** tab: for each station you want, paste a playlist link. In Spotify: right-click a playlist >
-   **Share** > **Copy link to playlist**. Press **Check links**.
+4. **Stations** tab: your playlists are listed on the right. Click one to copy its link, then paste it into a
+   station's box (Ctrl+V). You can also copy a link from Spotify (right-click a playlist > **Share** >
+   **Copy link to playlist**), paste it, then press **Check links**.
 5. **Customize** tab (optional): rename stations (up to 32 characters) or add logos. Logos must be square.
 6. Press **Apply**.
 
@@ -105,6 +107,7 @@ VISE release and open an issue. A different **game** build will not work: the mo
 | Sign-in fails | The Redirect URI must match exactly. Close anything else using port 8888. |
 | A playlist shows an error | It must be your own or a collaborative playlist. |
 | No sound | Open the Spotify desktop app and play any song once. Allow audio recording if your antivirus asks. |
+| Music is very loud or very quiet from song to song | In Spotify, **Settings > Playback**: turn **Normalize volume** on, volume level **Normal**. |
 | Spotify stays quiet after a crash | Raise Spotify in the Windows volume mixer, or start the game once more. |
 | Crash after adding a name or logo | Press **Reset** on that station, then **Apply**. |
 

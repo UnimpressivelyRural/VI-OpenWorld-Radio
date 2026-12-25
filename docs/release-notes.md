@@ -1,8 +1,8 @@
-Beta 3:
+Beta 4:
 
-* The mod's log, settings and other files now start with `ow_radio`, including the programs (`ow_radio.asi` and `ow_radio_setup.exe`), so they no longer clash with GTA-VI-Spotify-Radio (thanks to c4k3ss for the suggestion). Your settings and Spotify sign-in are copied across automatically.
-* Includes the beta 2 fix for the setup app's VISE version check.
+* The setup app now lists your Spotify playlists: they are listed with their covers beside the stations, with search. Click one to copy its link, then paste it into a station's box.
+* Fixed: in some game launches, song names, artists and custom station names and logos were missing, because Windows had loaded the game where the mod couldn't find room beside it.
 
-To update, delete `vi_radio_allstations.asi` and `vi_radio_setup.exe` from your plugins folder, then copy in the two new files. Report problems with `ow_radio.log`.
+To update, replace `ow_radio_setup.exe` and `ow_radio.asi` in your plugins folder. Your settings stay.
 
 Built on [GTA-VI-Spotify-Radio](https://github.com/c4k3ss/GTA-VI-Spotify-Radio) by c4k3ss. This project is largely AI-generated.

@@ -4,6 +4,7 @@
 #![windows_subsystem = "windows"]
 #[path = "../../asi/src/config_format.rs"]
 mod config_format;
+mod diag;
 #[cfg(windows)]
 #[path = "../../asi/src/http.rs"]
 mod http;
@@ -40,6 +41,13 @@ struct App {
     sign_in: SignIn,
     sign_in_error: String,
     playlists: HashMap<String, Result<(String, u64), String>>,
+    mine: Option<Result<Vec<spotify::Mine>, String>>, // the player's own playlists, for the side column
+    covers: HashMap<String, egui::TextureHandle>,     // by playlist id
+    cover_in: Receiver<(String, image::RgbaImage)>,
+    cover_out: Sender<(String, image::RgbaImage)>,
+    copied: String,                                   // name of the playlist whose link was copied last
+    mine_asked: bool,
+    filter: String,
     status: (String, Color32),
     tab: Tab,
     vise_installed: vise::Installed,
@@ -68,8 +76,9 @@ impl App {
         let ctx = cc.egui_ctx.clone();
         let (ask, answers) = spotify::start(move || ctx.request_repaint());
         let dir = start_folder();
+        let (cover_out, cover_in) = std::sync::mpsc::channel();
         let mut app = App { folder: dir.display().to_string(), dir: PathBuf::new(), model: Model::load(""), saved: String::new(), ask, answers,
-            sign_in: SignIn::No, sign_in_error: String::new(), playlists: HashMap::new(), status: (String::new(), GOOD),
+            sign_in: SignIn::No, sign_in_error: String::new(), playlists: HashMap::new(), mine: None, mine_asked: false, filter: String::new(), covers: HashMap::new(), cover_in, cover_out, copied: String::new(), status: (String::new(), GOOD),
             tab: Tab::Stations, all_stations: false, vise_installed: vise::Installed::Missing, vise_latest: None, vise_asked: None, pictures: HashMap::new(), previews: HashMap::new() };
         app.open(dir);
         app.check_vise(&cc.egui_ctx);
@@ -89,7 +98,17 @@ impl App {
         self.dir = dir;
         self.pictures.clear();
         self.previews.clear();
+        (self.mine, self.mine_asked) = (None, false);
+        self.covers.clear();
+        self.copied.clear();
         self.check();
+    }
+
+    fn list(&mut self) {
+        if self.sign_in == SignIn::No || self.model.client_id.trim().is_empty() { return; }
+        self.mine_asked = true;
+        self.mine = None;
+        let _ = self.ask.send(spotify::Ask::List { dir: self.dir.clone(), client_id: self.model.client_id.trim().to_string() });
     }
 
     /// Ask Spotify about every linked playlist (only when signed in).
@@ -291,35 +310,22 @@ impl App {
     }
 
     fn stations(&mut self, ui: &mut egui::Ui) {
-        ui.label("Tick a station to replace it, then paste a playlist link. Unticked stations keep the game's own audio.");
+        ui.label("To replace a station, click one of your playlists on the right to copy its link, then paste it into the station's box (Ctrl+V) and press Apply.");
+        ui.label("Unticked stations keep the game's own audio.");
         ui.horizontal(|ui| {
             if ui.button("Check links").clicked() { self.check(); }
             if ui.button("Untick all").clicked() { for r in &mut self.model.rows { r.on = false; } }
         });
         ui.add_space(6.0);
-        // links already in use, for the "Copy" menu
-        let mut known: Vec<(String, String)> = Vec::new();
-        for r in &self.model.rows {
-            let Some(id) = playlist_id(&r.link) else { continue };
-            if known.iter().any(|k| k.0 == id) { continue; }
-            let name = match self.playlists.get(&id) { Some(Ok((n, _))) => n.clone(), _ => format!("...{}", &id[16..]) };
-            known.push((id, name));
-        }
         let mut recheck = false;
-        egui::Grid::new("stations").num_columns(4).spacing([10.0, 6.0]).striped(true).show(ui, |ui| {
+        egui::Grid::new("stations").num_columns(3).spacing([10.0, 6.0]).striped(true).show(ui, |ui| {
             for i in 0..N {
                 let row = &mut self.model.rows[i];
                 ui.checkbox(&mut row.on, STATIONS[i].0);
-                let edit = ui.add_sized([330.0, 20.0], egui::TextEdit::singleline(&mut row.link).hint_text("https://open.spotify.com/playlist/..."));
+                let edit = ui.add_sized([330.0, 20.0], egui::TextEdit::singleline(&mut row.link).hint_text("paste a playlist link here"));
                 if edit.changed() && playlist_id(&row.link).is_some() { row.on = true; recheck = true; }
-                ui.menu_button("Copy", |ui| {
-                    if known.is_empty() { ui.label("No links yet"); }
-                    for (id, name) in &known {
-                        if ui.button(name).clicked() { row.link = model::link_of(id); row.on = true; ui.close(); }
-                    }
-                });
                 match playlist_id(&row.link).map(|id| self.playlists.get(&id)) {
-                    Some(Some(Ok((name, total)))) => { ui.colored_label(GOOD, format!("{name} ({total} songs)")); }
+                    Some(Some(Ok((name, total)))) => { ui.colored_label(GOOD, format!("{} ({total} songs)", shortened(name, 24))); }
                     Some(Some(Err(e))) => { ui.colored_label(BAD, e); }
                     Some(None) => { ui.label(""); }
                     None if row.on => { ui.colored_label(BAD, "needs a playlist link"); }
@@ -333,7 +339,68 @@ impl App {
     }
 }
 
+/// `name`, cut to `max` characters.
+fn shortened(name: &str, max: usize) -> String {
+    if name.chars().count() <= max { return name.to_string(); }
+    name.chars().take(max - 1).chain(Some('\u{2026}')).collect()
+}
+
+const COVER: f32 = 44.0;
+const ROW: f32 = 52.0;
+
 impl App {
+    /// The player's playlists, beside the stations: a click copies the playlist's link.
+    fn playlists_column(&mut self, ui: &mut egui::Ui) {
+        ui.horizontal(|ui| {
+            ui.label(RichText::new("Your playlists").size(18.0).strong());
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                if ui.add_enabled(self.sign_in == SignIn::Yes, egui::Button::new("Refresh")).clicked() { self.list(); }
+            });
+        });
+        if self.sign_in == SignIn::No { ui.label("Sign in on the Account tab to see your playlists here."); return; }
+        let list = match &self.mine {
+            None => { ui.label("Loading your playlists..."); return; }
+            Some(Err(e)) => { ui.colored_label(BAD, format!("Could not load your playlists: {e}")); return; }
+            Some(Ok(list)) if list.is_empty() => { ui.label("You have no playlists of your own yet."); return; }
+            Some(Ok(list)) => list,
+        };
+        if self.copied.is_empty() { ui.label("Click one to copy its link."); }
+        else { ui.add(egui::Label::new(RichText::new(format!("Copied the link to {}. Paste it into a station's box.", shortened(&self.copied, 40))).color(GOOD)).wrap()); }
+        ui.add(egui::TextEdit::singleline(&mut self.filter).hint_text("Search your playlists").desired_width(f32::INFINITY));
+        ui.add_space(4.0);
+        let wanted = self.filter.trim().to_lowercase();
+        let shown: Vec<&spotify::Mine> = list.iter().filter(|p| p.name.to_lowercase().contains(&wanted)).collect();
+        let mut clicked = None;
+        // only the rows in view are drawn, however many playlists there are
+        egui::ScrollArea::vertical().auto_shrink(false).show_rows(ui, ROW, shown.len(), |ui, rows| {
+            for p in &shown[rows] {
+                let sense = if p.songs > 0 { egui::Sense::click() } else { egui::Sense::hover() };
+                let (rect, row) = ui.allocate_exact_size(egui::vec2(ui.available_width(), ROW), sense);
+                let row = row.on_hover_text(&p.name);
+                if row.hovered() && p.songs > 0 {
+                    ui.painter().rect_filled(rect, 6.0, ui.visuals().widgets.hovered.weak_bg_fill);
+                }
+                let cover = egui::Rect::from_min_size(rect.min + egui::vec2(4.0, (ROW - COVER) / 2.0), egui::vec2(COVER, COVER));
+                match self.covers.get(&p.id) {
+                    Some(t) => egui::Image::new(egui::load::SizedTexture::from_handle(t)).corner_radius(4).paint_at(ui, cover),
+                    None => { ui.painter().rect_filled(cover, 4.0, ui.visuals().widgets.inactive.weak_bg_fill); }
+                }
+                let text = egui::Rect::from_min_max(egui::pos2(cover.right() + 10.0, rect.top() + 7.0), rect.max);
+                let painter = ui.painter().with_clip_rect(text.intersect(ui.clip_rect()));
+                let strong = ui.visuals().strong_text_color();
+                painter.text(text.left_top(), egui::Align2::LEFT_TOP, shortened(&p.name, 30), egui::FontId::proportional(14.0), strong);
+                painter.text(text.left_top() + egui::vec2(0.0, 21.0), egui::Align2::LEFT_TOP, format!("{} songs", p.songs),
+                    egui::FontId::proportional(12.0), ui.visuals().weak_text_color());
+                if row.clicked() { clicked = Some((*p).clone()); }
+            }
+        });
+        if let Some(p) = clicked {
+            ui.ctx().copy_text(model::link_of(&p.id));
+            self.playlists.insert(p.id, Ok((p.name.clone(), p.songs))); // its name shows as soon as the link is pasted
+            self.copied = p.name;
+        }
+    }
+
     fn header(&mut self, ui: &mut egui::Ui) {
         let (bar, _) = ui.allocate_exact_size(egui::vec2(ui.available_width(), 56.0), egui::Sense::hover());
         theme::gradient(ui.painter(), bar);
@@ -400,10 +467,31 @@ impl eframe::App for App {
                     self.sign_in = SignIn::Yes;
                     self.sign_in_error.clear();
                     if fresh { self.check(); }
+                    if fresh || !self.mine_asked { self.list(); }
                 }
                 spotify::Answer::SignedIn(Err(e)) => { self.sign_in = SignIn::No; self.sign_in_error = e; }
                 spotify::Answer::Playlist(id, r) => { self.playlists.insert(id, r); }
+                spotify::Answer::Mine(r) => {
+                    if let Ok(list) = &r {
+                        let wanted = list.iter().filter(|p| !p.cover.is_empty() && !self.covers.contains_key(&p.id))
+                            .map(|p| (p.id.clone(), p.cover.clone())).collect();
+                        let ctx = ui.ctx().clone();
+                        spotify::covers(wanted, self.cover_out.clone(), move || ctx.request_repaint());
+                    }
+                    match &r {
+                        Ok(list) => diag::note(&format!("playlists: {}", list.len())),
+                        Err(e) => diag::note(&format!("playlists: {e}")),
+                    }
+                    self.mine = Some(r);
+                }
             }
+        }
+        while let Ok((id, picture)) = self.cover_in.try_recv() {
+            let size = [picture.width() as usize, picture.height() as usize];
+            let picture = egui::ColorImage::from_rgba_unmultiplied(size, picture.as_raw());
+            let texture = ui.ctx().load_texture(format!("cover {id}"), picture, egui::TextureOptions::LINEAR);
+            self.covers.insert(id, texture);
+            diag::note(&format!("cover shown ({} so far)", self.covers.len()));
         }
         if let Some(Ok(r)) = self.vise_asked.as_ref().map(|a| a.try_recv()) {
             self.vise_latest = Some(r);
@@ -412,6 +500,10 @@ impl eframe::App for App {
         let bare = egui::Frame::new().fill(theme::PANEL);
         egui::Panel::top("head").frame(bare).show(ui, |ui| self.header(ui));
         egui::Panel::bottom("apply").frame(bare).show(ui, |ui| self.footer(ui));
+        if self.tab == Tab::Stations {
+            let side = egui::Frame::new().fill(theme::PANEL).inner_margin(12.0);
+            egui::Panel::right("mine").frame(side).resizable(false).exact_size(300.0).show(ui, |ui| self.playlists_column(ui));
+        }
         egui::CentralPanel::default().frame(egui::Frame::new().fill(theme::BG).inner_margin(14.0)).show(ui, |ui| {
             if !has_plugin(&self.dir) {
                 ui.colored_label(BAD, "No VI OpenWorld Radio .asi in the mod folder. Set your plugins folder on the Account tab.");
@@ -429,8 +521,9 @@ impl eframe::App for App {
 }
 
 fn main() -> eframe::Result {
+    diag::start();
     let options = eframe::NativeOptions {
-        viewport: egui::ViewportBuilder::default().with_inner_size([980.0, 780.0]).with_min_inner_size([760.0, 460.0]).with_title("VI OpenWorld Radio Setup"),
+        viewport: egui::ViewportBuilder::default().with_inner_size([1200.0, 780.0]).with_min_inner_size([1080.0, 460.0]).with_title("VI OpenWorld Radio Setup"),
         ..Default::default()
     };
     eframe::run_native("VI OpenWorld Radio Setup", options, Box::new(|cc| Ok(Box::new(App::new(cc)))))
